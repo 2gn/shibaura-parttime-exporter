@@ -12,23 +12,23 @@
 
   // Throws if user pressed stop
   async function checkStop() {
-    const { scrapeControl } = await chrome.storage.local.get('scrapeControl');
+    const { scrapeControl } = await browser.storage.local.get('scrapeControl');
     if (scrapeControl && scrapeControl.action === 'stop') {
       throw new Error('USER_STOP');
     }
   }
 
   async function log(msg, level = 'info') {
-    const { scrapeLogs = [] } = await chrome.storage.local.get('scrapeLogs');
+    const { scrapeLogs = [] } = await browser.storage.local.get('scrapeLogs');
     scrapeLogs.push({ msg, level, time: new Date().toLocaleTimeString('ja-JP') });
     if (scrapeLogs.length > 200) scrapeLogs.splice(0, scrapeLogs.length - 200);
-    await chrome.storage.local.set({ scrapeLogs });
+    await browser.storage.local.set({ scrapeLogs });
   }
 
   async function updateState(partial) {
-    const { scrapeState = {} } = await chrome.storage.local.get('scrapeState');
+    const { scrapeState = {} } = await browser.storage.local.get('scrapeState');
     Object.assign(scrapeState, partial);
-    await chrome.storage.local.set({ scrapeState });
+    await browser.storage.local.set({ scrapeState });
   }
 
   // ===== Data Extraction =====
@@ -125,7 +125,7 @@
   // ===== Entry Point =====
 
   async function main() {
-    const { scrapeState, scrapeControl } = await chrome.storage.local.get(['scrapeState', 'scrapeControl']);
+    const { scrapeState, scrapeControl } = await browser.storage.local.get(['scrapeState', 'scrapeControl']);
 
     // Only run if active scraping session
     if (!scrapeState || scrapeState.status !== 'running') return;
@@ -142,13 +142,13 @@
 
       // Save results
       const { attendanceData = [], scrapeJobIndex = 0, scrapeJobList = [] } =
-        await chrome.storage.local.get(['attendanceData', 'scrapeJobIndex', 'scrapeJobList']);
+        await browser.storage.local.get(['attendanceData', 'scrapeJobIndex', 'scrapeJobList']);
 
       attendanceData.push(jobData);
       const totalRecords = attendanceData.reduce((s, d) => s + d.recordCount, 0);
       const newIndex = scrapeJobIndex + 1;
 
-      await chrome.storage.local.set({
+      await browser.storage.local.set({
         attendanceData,
         scrapeJobIndex: newIndex
       });
@@ -163,7 +163,7 @@
       }
 
       // Go back to Proj page
-      await chrome.storage.local.set({ scrapeControl: { action: 'resume_proj' } });
+      await browser.storage.local.set({ scrapeControl: { action: 'resume_proj' } });
       await log('Projページに戻ります...', 'info');
       window.location.href = PROJ_URL;
 
@@ -174,8 +174,8 @@
       } else {
         await log(`エラー: ${e.message} - Projに戻ります`, 'error');
         // On error, skip this job and go back
-        const { scrapeJobIndex = 0 } = await chrome.storage.local.get('scrapeJobIndex');
-        await chrome.storage.local.set({
+        const { scrapeJobIndex = 0 } = await browser.storage.local.get('scrapeJobIndex');
+        await browser.storage.local.set({
           scrapeJobIndex: scrapeJobIndex + 1,
           scrapeControl: { action: 'resume_proj' }
         });

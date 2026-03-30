@@ -83,7 +83,7 @@ function updateUI(state) {
 
 // ---- Init: load persisted state ----
 async function init() {
-  const stored = await chrome.storage.local.get(['scrapeState', 'scrapeLogs', 'attendanceData']);
+  const stored = await browser.storage.local.get(['scrapeState', 'scrapeLogs', 'attendanceData']);
 
   if (stored.scrapeState) {
     updateUI(stored.scrapeState);
@@ -101,7 +101,7 @@ async function init() {
   }
 
   // Check if we're on the correct page
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
   if (!tab || !tab.url || !tab.url.includes('asrv.sic.shibaura-it.ac.jp/STST')) {
     warning.style.display = 'block';
     btnStart.disabled = true;
@@ -110,11 +110,14 @@ async function init() {
 
 // ---- Start scraping ----
 btnStart.addEventListener('click', async () => {
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  if (!tab) return;
+  const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+  if (!tab) {
+    addLog("error: failed to get tabs.")
+    return;
+  };
 
   // Clear previous data
-  await chrome.storage.local.set({
+  await browser.storage.local.set({
     scrapeState: {
       status: 'running',
       totalJobs: 0,
@@ -133,15 +136,15 @@ btnStart.addEventListener('click', async () => {
   // Navigate to Proj page, or reload if already there
   // This ensures the content script loads fresh and picks up the 'start' control
   if (!tab.url.includes('/STST/ja/Menu/Proj')) {
-    await chrome.tabs.update(tab.id, { url: 'https://asrv.sic.shibaura-it.ac.jp/STST/ja/Menu/Proj' });
+    await browser.tabs.update(tab.id, { url: 'https://asrv.sic.shibaura-it.ac.jp/STST/ja/Menu/Proj' });
     addLog('アルバイト一覧ページに移動中...', 'info');
   } else {
     // Try sending message; if content script isn't loaded, reload the page
     try {
-      await chrome.tabs.sendMessage(tab.id, { type: 'START_SCRAPE' });
+      await browser.tabs.sendMessage(tab.id, { type: 'START_SCRAPE' });
     } catch (e) {
       addLog('コンテンツスクリプト未検出 - ページをリロード', 'info');
-      await chrome.tabs.reload(tab.id);
+      await browser.tabs.reload(tab.id);
     }
   }
 
@@ -153,27 +156,27 @@ btnStart.addEventListener('click', async () => {
 // ---- Stop scraping ---- FORCE KILL via tab reload ----
 btnStop.addEventListener('click', async () => {
   // 1) Set stop flag + stopped state immediately
-  await chrome.storage.local.set({
+  await browser.storage.local.set({
     scrapeControl: { action: 'stop' },
     scrapeState: {
-      ...(await chrome.storage.local.get('scrapeState')).scrapeState,
+      ...(await browser.storage.local.get('scrapeState')).scrapeState,
       status: 'stopped'
     }
   });
 
   // 2) Force-reload the tab to kill all running content scripts
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
   if (tab && tab.url && tab.url.includes('asrv.sic.shibaura-it.ac.jp')) {
-    await chrome.tabs.update(tab.id, { url: 'https://asrv.sic.shibaura-it.ac.jp/STST/ja/Menu/Proj' });
+    await browser.tabs.update(tab.id, { url: 'https://asrv.sic.shibaura-it.ac.jp/STST/ja/Menu/Proj' });
   }
 
   addLog('強制中止しました', 'warn');
-  updateUI({ ...(await chrome.storage.local.get('scrapeState')).scrapeState });
+  updateUI({ ...(await browser.storage.local.get('scrapeState')).scrapeState });
 });
 
 // ---- Export ----
 btnExport.addEventListener('click', async () => {
-  const { attendanceData } = await chrome.storage.local.get('attendanceData');
+  const { attendanceData } = await browser.storage.local.get('attendanceData');
   if (!attendanceData || attendanceData.length === 0) {
     addLog('エクスポートするデータがありません', 'error');
     return;
@@ -219,17 +222,18 @@ function downloadFile(content, filename, mimeType) {
   const blob = new Blob([content], { type: mimeType });
   const url = URL.createObjectURL(blob);
 
-  if (chrome.downloads && chrome.downloads.download) {
-    chrome.downloads.download({
-      url: url,
-      filename: filename,
-      saveAs: true
-    }).catch(() => {
-      fallbackDownload(url, filename);
-    });
-  } else {
-    fallbackDownload(url, filename);
-  }
+  browser.tabs.create({url: url});
+  // if (browser.downloads && browser.downloads.download) {
+  //   browser.downloads.download({
+  //     url: url,
+  //     filename: filename,
+  //     saveAs: true
+  //   }).catch(() => {
+  //     fallbackDownload(url, filename);
+  //   });
+  // } else {
+  //   fallbackDownload(url, filename);
+  // }
 }
 
 function fallbackDownload(url, filename) {
@@ -242,7 +246,7 @@ function fallbackDownload(url, filename) {
 }
 
 // ---- Listen for state updates ----
-chrome.storage.onChanged.addListener((changes, area) => {
+browser.storage.onChanged.addListener((changes, area) => {
   if (area !== 'local') return;
 
   if (changes.scrapeState) {

@@ -13,23 +13,23 @@
 
   // Immediate stop check - throws if stopped
   async function checkStop() {
-    const { scrapeControl } = await chrome.storage.local.get('scrapeControl');
+    const { scrapeControl } = await browser.storage.local.get('scrapeControl');
     if (scrapeControl && scrapeControl.action === 'stop') {
       throw new Error('USER_STOP');
     }
   }
 
   async function log(msg, level = 'info') {
-    const { scrapeLogs = [] } = await chrome.storage.local.get('scrapeLogs');
+    const { scrapeLogs = [] } = await browser.storage.local.get('scrapeLogs');
     scrapeLogs.push({ msg, level, time: new Date().toLocaleTimeString('ja-JP') });
     if (scrapeLogs.length > 200) scrapeLogs.splice(0, scrapeLogs.length - 200);
-    await chrome.storage.local.set({ scrapeLogs });
+    await browser.storage.local.set({ scrapeLogs });
   }
 
   async function updateState(partial) {
-    const { scrapeState = {} } = await chrome.storage.local.get('scrapeState');
+    const { scrapeState = {} } = await browser.storage.local.get('scrapeState');
     Object.assign(scrapeState, partial);
-    await chrome.storage.local.set({ scrapeState });
+    await browser.storage.local.set({ scrapeState });
   }
 
   // ===== DOM Helpers =====
@@ -176,7 +176,7 @@
     }
 
     // 6) Save state and click 勤怠簿 → navigates to AttendanceBook
-    await chrome.storage.local.set({
+    await browser.storage.local.set({
       currentScrapeJob: { jobId, jobName },
       scrapeControl: { action: 'continue' }
     });
@@ -190,7 +190,7 @@
   async function processNextJob() {
     await checkStop();
 
-    const { scrapeJobList, scrapeJobIndex, attendanceData = [] } = await chrome.storage.local.get([
+    const { scrapeJobList, scrapeJobIndex, attendanceData = [] } = await browser.storage.local.get([
       'scrapeJobList', 'scrapeJobIndex', 'attendanceData'
     ]);
 
@@ -224,7 +224,7 @@
     }
 
     // Job was skipped or errored → record and move on
-    const { attendanceData: data = [] } = await chrome.storage.local.get('attendanceData');
+    const { attendanceData: data = [] } = await browser.storage.local.get('attendanceData');
     data.push({
       jobTitle: `${job.name} (${job.id})`,
       records: [],
@@ -233,7 +233,7 @@
       reason: result
     });
     const totalRecords = data.reduce((s, d) => s + d.recordCount, 0);
-    await chrome.storage.local.set({
+    await browser.storage.local.set({
       attendanceData: data,
       scrapeJobIndex: scrapeJobIndex + 1
     });
@@ -253,7 +253,7 @@
       const allJobs = await collectAllJobs();
       await updateState({ totalJobs: allJobs.length });
 
-      await chrome.storage.local.set({
+      await browser.storage.local.set({
         scrapeJobList: allJobs,
         scrapeJobIndex: 0
       });
@@ -274,7 +274,7 @@
   }
 
   async function resumeAfterAttendance() {
-    const { scrapeControl, scrapeState } = await chrome.storage.local.get(['scrapeControl', 'scrapeState']);
+    const { scrapeControl, scrapeState } = await browser.storage.local.get(['scrapeControl', 'scrapeState']);
 
     if (scrapeState?.status === 'running' && scrapeControl?.action === 'resume_proj') {
       await log('Projページに復帰', 'info');
@@ -295,7 +295,7 @@
 
   // ===== Auto-start / auto-resume on page load =====
   async function autoStart() {
-    const { scrapeControl, scrapeState } = await chrome.storage.local.get(['scrapeControl', 'scrapeState']);
+    const { scrapeControl, scrapeState } = await browser.storage.local.get(['scrapeControl', 'scrapeState']);
 
     // Stopped by user → do nothing
     if (scrapeControl?.action === 'stop') return;
@@ -326,7 +326,7 @@
   }
 
   // Message listener (for direct messages from popup)
-  chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  browser.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (msg.type === 'START_SCRAPE') {
       startScraping();
       sendResponse({ ok: true });

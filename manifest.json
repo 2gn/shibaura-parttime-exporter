@@ -1,17 +1,15 @@
 {
-  "manifest_version": 3,
+  "manifest_version": 2,
   "name": "芝浦工大 勤怠エクスポーター",
   "version": "1.0.0",
   "description": "芝浦工業大学アルバイト管理システム(STST)から全ての勤怠データを自動でエクスポートするChrome拡張機能",
   "permissions": [
     "storage",
     "activeTab",
-    "downloads"
-  ],
-  "host_permissions": [
+    "downloads",
     "https://asrv.sic.shibaura-it.ac.jp/*"
   ],
-  "action": {
+  "browser_action": {
     "default_popup": "popup.html",
     "default_icon": {
       "48": "icon48.png",
@@ -19,7 +17,7 @@
     }
   },
   "background": {
-    "service_worker": "background.js"
+    "scripts": ["background.js"]
   },
   "content_scripts": [
     {
