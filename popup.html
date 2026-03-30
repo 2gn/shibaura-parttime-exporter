@@ -5,7 +5,7 @@
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body {
-      width: 380px;
+      width: 600px;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       background: #f8f9fa;
       color: #333;
@@ -183,6 +183,103 @@
     .format-option:hover {
       border-color: #aaa;
     }
+    /* Contributions Graph */
+    .contributions-card {
+      background: white;
+      border-radius: 8px;
+      padding: 14px;
+      margin-bottom: 12px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    }
+    .contributions-card h3 {
+      font-size: 12px;
+      color: #666;
+      margin-bottom: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    .graph-container {
+      overflow-x: auto;
+      overflow-y: hidden;
+      padding-bottom: 4px;
+    }
+    .graph-wrapper {
+      display: inline-flex;
+      gap: 3px;
+      min-width: 100%;
+    }
+    .graph-month {
+      display: flex;
+      flex-direction: column;
+    }
+    .month-label {
+      font-size: 9px;
+      color: #666;
+      margin-bottom: 4px;
+      height: 14px;
+      font-weight: 500;
+    }
+    .graph-weeks {
+      display: flex;
+      gap: 3px;
+    }
+    .graph-week {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .graph-day {
+      width: 11px;
+      height: 11px;
+      border-radius: 2px;
+      cursor: pointer;
+      transition: all 0.2s;
+      position: relative;
+    }
+    .graph-day:hover {
+      transform: scale(1.3);
+      outline: 1px solid rgba(27, 31, 35, 0.2);
+      outline-offset: 1px;
+      z-index: 10;
+    }
+    .graph-day[data-level="0"] { background: #ebedf0; }
+    .graph-day[data-level="1"] { background: #c6e48b; }
+    .graph-day[data-level="2"] { background: #7bc96f; }
+    .graph-day[data-level="3"] { background: #239a3b; }
+    .graph-day[data-level="4"] { background: #196127; }
+    .graph-legend {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 4px;
+      margin-top: 8px;
+      font-size: 10px;
+      color: #666;
+    }
+    .legend-item {
+      width: 11px;
+      height: 11px;
+      border-radius: 2px;
+    }
+    .graph-tooltip {
+      position: absolute;
+      background: rgba(0, 0, 0, 0.9);
+      color: white;
+      padding: 6px 10px;
+      border-radius: 4px;
+      font-size: 11px;
+      pointer-events: none;
+      z-index: 1000;
+      white-space: nowrap;
+      display: none;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+    }
+    .graph-summary {
+      font-size: 11px;
+      color: #666;
+      margin-top: 8px;
+      text-align: center;
+    }
   </style>
 </head>
 <body>
@@ -206,6 +303,24 @@
         <div class="stat-label">レコード数</div>
       </div>
     </div>
+
+    <div class="contributions-card" id="contributionsCard" style="display:none;">
+      <h3>年間勤務時間</h3>
+      <div class="graph-container">
+        <div class="graph-wrapper" id="graphWrapper"></div>
+      </div>
+      <div class="graph-legend">
+        <span style="margin-right: 4px;">少</span>
+        <div class="legend-item" data-level="0"></div>
+        <div class="legend-item" data-level="1"></div>
+        <div class="legend-item" data-level="2"></div>
+        <div class="legend-item" data-level="3"></div>
+        <div class="legend-item" data-level="4"></div>
+        <span style="margin-left: 4px;">多</span>
+      </div>
+      <div class="graph-summary" id="graphSummary"></div>
+    </div>
+    <div class="graph-tooltip" id="graphTooltip"></div>
 
     <div class="status-card" id="progressCard" style="display:none;">
       <h3>進捗</h3>

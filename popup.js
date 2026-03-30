@@ -100,6 +100,11 @@ async function init() {
     logArea.scrollTop = logArea.scrollHeight;
   }
 
+  // Render contributions graph if data exists
+  if (stored.attendanceData) {
+    renderContributionsGraph(stored.attendanceData);
+  }
+
   // Check if we're on the correct page
   const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
   if (!tab || !tab.url || !tab.url.includes('asrv.sic.shibaura-it.ac.jp/STST')) {
@@ -260,6 +265,192 @@ browser.storage.onChanged.addListener((changes, area) => {
       addLog(last.msg, last.level);
     }
   }
+
+  if (changes.attendanceData) {
+    renderContributionsGraph(changes.attendanceData.newValue);
+  }
 });
+
+// ---- Contributions Graph ----
+function parseTimeToHours(timeStr) {
+  if (!timeStr || timeStr === '-') return 0;
+  const match = timeStr.match(/(\d+):(\d+)/);
+  if (!match) return 0;
+  return parseInt(match[1]) + parseInt(match[2]) / 60;
+}
+
+function calculateDailyHours(attendanceData) {
+  const dailyHours = {};
+  
+  if (!attendanceData || attendanceData.length === 0) return dailyHours;
+  
+  attendanceData.forEach(job => {
+    if (!job.records) return;
+    
+    job.records.forEach(record => {
+      const date = record.日付; // format: YYYY/MM/DD
+      if (!date) return;
+      
+      const start = parseTimeToHours(record.出勤);
+      const end = parseTimeToHours(record.退勤);
+      const breakTime = parseTimeToHours(record.休憩);
+      
+      if (start > 0 && end > 0) {
+        let hours = end - start - breakTime;
+        if (hours < 0) hours += 24; // Handle overnight shifts
+        
+        dailyHours[date] = (dailyHours[date] || 0) + hours;
+      }
+    });
+  });
+  
+  return dailyHours;
+}
+
+function getLevel(hours) {
+  if (hours === 0) return 0;
+  if (hours < 3) return 1;
+  if (hours < 6) return 2;
+  if (hours < 9) return 3;
+  return 4;
+}
+
+function renderContributionsGraph(attendanceData) {
+  const graphWrapper = document.getElementById('graphWrapper');
+  const tooltip = document.getElementById('graphTooltip');
+  const contributionsCard = document.getElementById('contributionsCard');
+  const graphSummary = document.getElementById('graphSummary');
+  
+  if (!attendanceData || attendanceData.length === 0) {
+    contributionsCard.style.display = 'none';
+    return;
+  }
+  
+  contributionsCard.style.display = 'block';
+  graphWrapper.innerHTML = '';
+  
+  const dailyHours = calculateDailyHours(attendanceData);
+  
+  // Calculate date range: last 365 days ending today
+  const endDate = new Date();
+  const startDate = new Date(endDate);
+  startDate.setDate(startDate.getDate() - 364);
+  
+  // Adjust to start on Sunday
+  const dayOffset = startDate.getDay();
+  startDate.setDate(startDate.getDate() - dayOffset);
+  
+  // Group by month
+  const months = [];
+  let currentMonth = null;
+  let currentWeeks = [];
+  let currentWeek = [];
+  let currentDate = new Date(startDate);
+  
+  let totalHours = 0;
+  let totalDays = 0;
+  
+  while (currentDate <= endDate || currentWeek.length > 0) {
+    const month = currentDate.getMonth();
+    const dateStr = `${currentDate.getFullYear()}/${String(currentDate.getMonth() + 1).padStart(2, '0')}/${String(currentDate.getDate()).padStart(2, '0')}`;
+    const hours = dailyHours[dateStr] || 0;
+    const level = getLevel(hours);
+    
+    if (hours > 0) {
+      totalHours += hours;
+      totalDays++;
+    }
+    
+    currentWeek.push({ date: dateStr, hours, level, fullDate: new Date(currentDate) });
+    
+    // If Sunday or end of range
+    if (currentDate.getDay() === 6 || currentDate > endDate) {
+      // Fill remaining days in week
+      while (currentWeek.length < 7) {
+        currentWeek.push(null);
+      }
+      
+      currentWeeks.push(currentWeek);
+      currentWeek = [];
+      
+      // Check if month changed
+      const nextDate = new Date(currentDate);
+      nextDate.setDate(nextDate.getDate() + 1);
+      if (nextDate.getMonth() !== month || currentDate > endDate) {
+        if (currentWeeks.length > 0) {
+          months.push({
+            month: month,
+            year: currentDate.getFullYear(),
+            weeks: currentWeeks
+          });
+          currentWeeks = [];
+        }
+      }
+    }
+    
+    currentDate.setDate(currentDate.getDate() + 1);
+    if (currentDate > endDate && currentWeek.length === 0) break;
+  }
+  
+  // Render months
+  months.forEach(monthData => {
+    const monthDiv = document.createElement('div');
+    monthDiv.className = 'graph-month';
+    
+    const monthLabel = document.createElement('div');
+    monthLabel.className = 'month-label';
+    const monthNames = ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月'];
+    monthLabel.textContent = monthNames[monthData.month];
+    monthDiv.appendChild(monthLabel);
+    
+    const weeksDiv = document.createElement('div');
+    weeksDiv.className = 'graph-weeks';
+    
+    monthData.weeks.forEach(week => {
+      const weekDiv = document.createElement('div');
+      weekDiv.className = 'graph-week';
+      
+      week.forEach(day => {
+        const dayDiv = document.createElement('div');
+        dayDiv.className = 'graph-day';
+        
+        if (day) {
+          dayDiv.setAttribute('data-level', day.level);
+          dayDiv.setAttribute('data-date', day.date);
+          dayDiv.setAttribute('data-hours', day.hours.toFixed(1));
+          
+          dayDiv.addEventListener('mouseenter', (e) => {
+            const rect = dayDiv.getBoundingClientRect();
+            const hours = parseFloat(dayDiv.getAttribute('data-hours'));
+            const date = new Date(day.fullDate);
+            const weekday = ['日', '月', '火', '水', '木', '金', '土'][date.getDay()];
+            
+            tooltip.textContent = `${day.date} (${weekday}): ${hours.toFixed(1)}時間`;
+            tooltip.style.display = 'block';
+            tooltip.style.left = (rect.left + rect.width / 2 - tooltip.offsetWidth / 2) + 'px';
+            tooltip.style.top = (rect.top - tooltip.offsetHeight - 4) + 'px';
+          });
+          
+          dayDiv.addEventListener('mouseleave', () => {
+            tooltip.style.display = 'none';
+          });
+        } else {
+          dayDiv.style.background = 'transparent';
+        }
+        
+        weekDiv.appendChild(dayDiv);
+      });
+      
+      weeksDiv.appendChild(weekDiv);
+    });
+    
+    monthDiv.appendChild(weeksDiv);
+    graphWrapper.appendChild(monthDiv);
+  });
+  
+  // Summary
+  const avgHours = totalDays > 0 ? (totalHours / totalDays).toFixed(1) : 0;
+  graphSummary.textContent = `過去1年間: ${totalHours.toFixed(1)}時間 (${totalDays}日) | 平均: ${avgHours}時間/日`;
+}
 
 init();
